@@ -12,6 +12,7 @@ interface ProcessUsage {
   name: string
   cpu: number
   memory: number
+  startedAt?: number
 }
 
 export interface MemoryGroup {
@@ -21,10 +22,28 @@ export interface MemoryGroup {
   procs: number
 }
 
+const SYSTEM_PROCESS_NAMES = new Set(['system', 'system idle process', 'smss.exe', 'csrss.exe', 'wininit.exe', 'services.exe', 'lsass.exe', 'lsaiso.exe', 'svchost.exe', 'winlogon.exe', 'init', 'systemd', 'launchd', 'kernel_task'])
+
+const isSystemProcess = (name: string): boolean => SYSTEM_PROCESS_NAMES.has(basename(name).toLowerCase())
+
+export const appRootOf = (row: ProcessUsage, byPid: Map<number, ProcessUsage>): ProcessUsage => {
+  const seen = new Set<number>([row.pid])
+  let current = row
+  if (isSystemProcess(current.name)) return current
+  for (;;) {
+    const parent = byPid.get(current.ppid)
+    if (!parent || seen.has(parent.pid) || isSystemProcess(parent.name)) return current
+    if (current.startedAt !== undefined && parent.startedAt !== undefined && parent.startedAt > current.startedAt) return current
+    seen.add(parent.pid)
+    current = parent
+  }
+}
+
 export const aggregate = (rows: ProcessUsage[]): MemoryGroup[] => {
+  const byPid = new Map(rows.filter(row => typeof row.memory === 'number' && Number.isFinite(row.memory)).map(row => [row.pid, row]))
   const groups = new Map<string, MemoryGroup>()
-  for (const row of rows.filter(row => typeof row.memory === 'number' && Number.isFinite(row.memory))) {
-    const name = basename(row.name)
+  for (const row of byPid.values()) {
+    const name = basename(appRootOf(row, byPid).name)
     const group = groups.get(name) ?? { name, cpu: 0, memory: 0, procs: 0 }
     group.memory += row.memory
     group.cpu += typeof row.cpu === 'number' && Number.isFinite(row.cpu) ? row.cpu : 0
@@ -52,7 +71,7 @@ export const parseUnix = (output: string): ProcessUsage[] => output.trim().split
 
 const list = (): ProcessUsage[] => {
   if (process.platform !== 'win32') return parseUnix(execFileSync('ps', ['-eo', 'pid=,ppid=,pcpu=,rss=,comm='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
-  const script = `$ErrorActionPreference = 'Stop'; $processes = @(Get-CimInstance Win32_Process); $perf = @{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | ForEach-Object { $perf[[int]$_.IDProcess] = $_.PercentProcessorTime }; $rows = @($processes | ForEach-Object { @{ pid = $_.ProcessId; ppid = $_.ParentProcessId; name = $_.Name; cpu = $perf[[int]$_.ProcessId]; memory = $_.WorkingSetSize } }); ConvertTo-Json -InputObject $rows -Compress`
+  const script = `$ErrorActionPreference = 'Stop'; $processes = @(Get-CimInstance Win32_Process); $perf = @{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | ForEach-Object { $perf[[int]$_.IDProcess] = $_.PercentProcessorTime }; $rows = @($processes | ForEach-Object { @{ pid = $_.ProcessId; ppid = $_.ParentProcessId; name = $_.Name; cpu = $perf[[int]$_.ProcessId]; memory = $_.WorkingSetSize; started = [int64]([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } }); ConvertTo-Json -InputObject $rows -Compress`
   return JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })) as ProcessUsage[]
 }
 
