@@ -2,7 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import { basename } from 'node:path'
 
-// @description Summarize CPU and memory usage of matching processes and their descendants
+// @description List apps using the most memory, with nested processes included
+
+const TOP_LIMIT = 20
 
 interface ProcessUsage {
   pid: number
@@ -12,21 +14,34 @@ interface ProcessUsage {
   memory: number
 }
 
-export const summarize = (rows: ProcessUsage[], name: string): { count: number; cpu: number; memory: number } => {
-  const selected = new Set(rows.filter(row => basename(row.name).toLowerCase().includes(name.toLowerCase())).map(row => row.pid))
-  if (selected.size === 0) throw new Error(`No processes match "${name}"; check the process name`)
-  const children = new Map<number, number[]>()
-  for (const row of rows) children.set(row.ppid, [...(children.get(row.ppid) ?? []), row.pid])
-  const pending = [...selected]
-  while (pending.length) {
-    for (const pid of children.get(pending.pop() as number) ?? []) {
-      if (!selected.has(pid)) { selected.add(pid); pending.push(pid) }
-    }
+export interface MemoryGroup {
+  name: string
+  cpu: number
+  memory: number
+  procs: number
+}
+
+export const aggregate = (rows: ProcessUsage[]): MemoryGroup[] => {
+  const groups = new Map<string, MemoryGroup>()
+  for (const row of rows.filter(row => typeof row.memory === 'number' && Number.isFinite(row.memory))) {
+    const name = basename(row.name)
+    const group = groups.get(name) ?? { name, cpu: 0, memory: 0, procs: 0 }
+    group.memory += row.memory
+    group.cpu += typeof row.cpu === 'number' && Number.isFinite(row.cpu) ? row.cpu : 0
+    group.procs += 1
+    groups.set(name, group)
   }
-  return rows.filter(row => selected.has(row.pid)).reduce((total, row) => {
-    if (typeof row.cpu !== 'number' || typeof row.memory !== 'number') throw new Error('Process usage counters are unavailable; retry the command')
-    return { count: total.count + 1, cpu: total.cpu + row.cpu, memory: total.memory + row.memory }
-  }, { count: 0, cpu: 0, memory: 0 })
+  return [...groups.values()].sort((a, b) => b.memory - a.memory)
+}
+
+export const formatTable = (groups: MemoryGroup[], limit = TOP_LIMIT): string => {
+  const top = groups.slice(0, limit)
+  const lines = [`${'MEM (MiB)'.padStart(10)}  ${'CPU %'.padStart(6)}  ${'PROCS'.padStart(5)}  NAME`]
+  for (const { name, cpu, memory, procs } of top) {
+    lines.push(`${(memory / 1024 / 1024).toFixed(1).padStart(10)}  ${cpu.toFixed(1).padStart(6)}  ${String(procs).padStart(5)}  ${name}`)
+  }
+  if (groups.length > top.length) lines.push(`Top ${limit} of ${groups.length} apps by memory`)
+  return lines.join('\n')
 }
 
 export const parseUnix = (output: string): ProcessUsage[] => output.trim().split(/\r?\n/).map(line => {
@@ -41,21 +56,39 @@ const list = (): ProcessUsage[] => {
   return JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })) as ProcessUsage[]
 }
 
+const render = (realtime: boolean): void => {
+  const table = formatTable(aggregate(list()))
+  process.stdout.write(realtime ? '\u001b[2J\u001b[H' : '')
+  console.log(table)
+  if (realtime) console.log(`Updated ${new Date().toLocaleTimeString()} · refreshes every second, Ctrl+C to exit`)
+}
+
+const usage = () => {
+  console.log('Usage: hlpr process status [--realtime]')
+  console.log('Alias: hlpr process info [--realtime]')
+  console.log('List the apps using the most memory, including nested processes, as a simple htop-like table.')
+  console.log('--realtime  Refresh the list every second until stopped with Ctrl+C')
+}
+
 if (import.meta.url.endsWith(process.argv[1]?.replace(/\\/g, '/'))) {
   const args = process.argv.slice(2)
   if (args.includes('--help') || args.includes('-h')) {
-    console.log('Usage: hlpr process status --name=<name>')
-    console.log('Alias: hlpr process info --name=<name>')
-    console.log('Summarize CPU and resident memory for matching processes and their descendants.')
-  } else {
-    try {
-      if (args.length !== 1 || !args[0].startsWith('--name=') || args[0].length === 7) throw new Error('Usage: hlpr process status --name=<name>')
-      const rows = list()
-      const result = summarize(rows, args[0].slice(7))
-      console.log(`Processes: ${result.count}\nCPU: ${result.cpu.toFixed(1)}%\nMemory: ${(result.memory / 1024 / 1024).toFixed(1)} MiB`)
-    } catch (error) {
-      console.error(`Error: ${error instanceof Error ? error.message : error}`)
-      process.exitCode = 1
+    usage()
+  } else if (args.length === 0 || args.every(arg => arg === '--realtime')) {
+    const realtime = args.includes('--realtime')
+    const refresh = (): void => {
+      try {
+        render(realtime)
+        if (realtime) setTimeout(refresh, 1000)
+      } catch (error) {
+        console.error(`Error: ${error instanceof Error ? error.message : error}`)
+        process.exitCode = 1
+      }
     }
+    refresh()
+  } else {
+    console.error(`Error: unexpected argument "${args[0]}"`)
+    usage()
+    process.exitCode = 1
   }
 }

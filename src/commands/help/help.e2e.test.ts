@@ -109,8 +109,8 @@ test('help lists current commands, excludes helpers, and shows the package versi
       expect(result.stdout).toContain(`hlpr ${command}`)
     }
     expect(result.stdout).toContain('hlpr ssh mkkey [-rsa]')
-    expect(result.stdout).toContain('hlpr process status --name=<name>')
-    expect(result.stdout).toContain('hlpr process info --name=<name>')
+    expect(result.stdout).toContain('hlpr process status [--realtime]')
+    expect(result.stdout).toContain('hlpr process info [--realtime]')
     expect(result.stdout).toContain('hlpr process find (--name=<name> | --id=<id>)')
     expect(result.stdout).toContain('needs the name typed again as --confirm')
     expect(result.stdout).toContain('hlpr process search (--name=<name> | --id=<id>)')
@@ -142,9 +142,12 @@ test('help lists current commands, excludes helpers, and shows the package versi
   expect(hello.status).toBe(0)
   expect(hello.stdout).toContain('Usage: hlpr hello')
   for (const action of ['status', 'info']) {
-    const result = spawnSync('node', ['bin/index.js', 'process', action, '--name=hlpr-process-name-that-cannot-exist-000000'], { encoding: 'utf8' })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('No processes match')
+    const result = spawnSync('node', ['bin/index.js', 'process', action], { encoding: 'utf8' })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('MEM (MiB)')
+    const rejected = spawnSync('node', ['bin/index.js', 'process', action, '--name=browser'], { encoding: 'utf8' })
+    expect(rejected.status).toBe(1)
+    expect(rejected.stderr).toContain('unexpected argument "--name=browser"')
   }
   for (const action of ['find', 'search']) {
     const result = spawnSync('node', ['bin/index.js', 'process', action, `--id=${process.pid}`], { encoding: 'utf8' })
