@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.1 - 2026-12-19
+
+- chore: bump npm version in gith release scripts
+- feat(process): rank apps by memory in process status
+
 ## 0.26.0 - 2026-11-18
 
 - test(cli): verify help for all commands
