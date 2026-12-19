@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.2 - 2026-12-19
+
+- fix(process): attribute nested processes to their parent app
+
 ## 0.26.1 - 2026-12-19
 
 - chore: bump npm version in gith release scripts
