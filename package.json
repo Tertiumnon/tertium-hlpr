@@ -15,9 +15,9 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "bun scripts/test-rename/test-rename.ts",
     "prepublishOnly": "bun run build",
-    "release:patch": "gith release --patch",
-    "release:minor": "gith release --minor",
-    "release:major": "gith release --major",
+    "release:patch": "gith release --patch --update-version --npm",
+    "release:minor": "gith release --minor --update-version --npm",
+    "release:major": "gith release --major --update-version --npm",
     "version": "gith changelog --no-commit && git add CHANGELOG.md",
     "setup:hooks": "git config core.hooksPath .githooks",
     "prepare": "git config core.hooksPath .githooks"
