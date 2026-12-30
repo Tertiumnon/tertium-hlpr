@@ -103,4 +103,12 @@ hlpr file rename --dir=./src --style=kebab -recursive -directories -files -dry
 
 [Support the project](https://ko-fi.com/tertiumnon)
 
+## Development
+
+```sh
+npm run install:deps   # system tools for this platform, then bun install
+```
+
+Per-platform variants: `npm run install:deps:linux` (detects the distro's package manager: pacman, apt-get, dnf, zypper, or apk), `install:deps:macos` (Homebrew), and `install:deps:windows` (winget). Then `bun test`, `bun run lint`, `bun run typecheck`, and `bun run build`.
+
 License: MIT.
