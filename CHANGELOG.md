@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.3 - 2026-12-30
+
+- test: skip execution tests when ImageMagick or ss sock_diag is missing
+- feat(tool): install Pi (Pi-Bolt on Windows) via hlpr tool install
+- feat(app): always show repo manager and add paru for Arch
+
 ## 0.26.2 - 2026-12-19
 
 - fix(process): attribute nested processes to their parent app
