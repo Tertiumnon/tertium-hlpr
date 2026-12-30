@@ -98,6 +98,11 @@ export function parseRemoteSearch(manager: string, output: string): App[] {
     const match = /^[^\s/]+\/(\S+)\s/.exec(row)
     return match ? [{ manager, name: match[1], id: match[1] }] : []
   })
+  if (manager === 'paru') return output.split(/\r?\n/).flatMap(row => {
+    // paru -Ss also lists repository packages (already covered by pacman); keep AUR results only.
+    const match = /^aur\/(\S+)\s/.exec(row)
+    return match ? [{ manager, name: match[1], id: match[1] }] : []
+  })
   if (manager === 'brew' || manager === 'brew-cask') {
     // brew groups results under "==> Formulae" and "==> Casks" headers, several names per line.
     let section = manager
@@ -130,6 +135,8 @@ export function packageQueries(platform: NodeJS.Platform): Query[] {
     { manager: 'apt', command: 'dpkg-query', args: ['-W', `-f=\${db:Status-Status}\t\${binary:Package}\n`] },
     { manager: 'dnf', command: 'rpm', args: ['-qa', '--qf', '%{NAME}\n'] },
     { manager: 'pacman', command: 'pacman', args: ['-Qq'] },
+    // -Qqm: foreign (AUR) packages only, so pacman and paru listings do not duplicate each other.
+    { manager: 'paru', command: 'paru', args: ['-Qqm'] },
     { manager: 'zypper', command: 'zypper', args: ['search', '--installed-only', '--type', 'package'] },
     { manager: 'snap', command: 'snap', args: ['list'] },
     { manager: 'flatpak', command: 'flatpak', args: ['list', '--app', '--columns=application'] },
@@ -152,6 +159,7 @@ export function remoteSearchQueries(platform: NodeJS.Platform, name: string): Qu
     { manager: 'apt', command: 'apt-cache', args: ['search', name] },
     { manager: 'dnf', command: 'dnf', args: ['-q', 'repoquery', '--available', '--queryformat', '%{name}', `*${name}*`] },
     { manager: 'pacman', command: 'pacman', args: ['-Ss', name] },
+    { manager: 'paru', command: 'paru', args: ['-Ss', name] },
     { manager: 'zypper', command: 'zypper', args: ['search', '--type', 'package', name] },
     { manager: 'snap', command: 'snap', args: ['find', name] },
     { manager: 'flatpak', command: 'flatpak', args: ['search', '--columns=application,name', name] },
@@ -188,7 +196,7 @@ export function remoteApps(platform: NodeJS.Platform, name: string, run: AppRunn
     // These managers use nonzero statuses for an ordinary empty search.
     if (!result.error && (
       (query.manager === 'zypper' && result.status === 104) ||
-      (query.manager === 'pacman' && result.status === 1 && !result.stdout.trim() && !result.stderr.trim()) ||
+      ((query.manager === 'pacman' || query.manager === 'paru') && result.status === 1 && !result.stdout.trim() && !result.stderr.trim()) ||
       (['brew', 'brew-cask'].includes(query.manager) && result.status === 1 && /No formulae or casks found for/.test(result.stderr))
     )) continue
     if (result.error || result.status !== 0) throw new Error(`${query.manager} search failed: ${result.error?.message || result.stderr.trim() || `exit code ${result.status}`}`)
@@ -204,10 +212,19 @@ export function matchingApps(apps: App[], name: string): App[] {
   return apps.filter(app => app.name.toLowerCase().includes(query))
 }
 
+// One entry per package and manager: the same name or ID can legitimately come from two managers.
+export function uniqueApps(apps: App[]): App[] {
+  return [...new Map(apps.map(app => [`${app.manager} ${app.id}`, app])).values()]
+}
+
+// Printed listings always carry the repo manager, so duplicates across managers stay distinguishable.
+export function appWithManager(app: App): string {
+  return `${app.name} [${app.manager}]`
+}
+
 // One menu entry per package and manager, sorted by name.
 export function appChoices(apps: App[]): App[] {
-  const unique = new Map(apps.map(app => [`${app.manager} ${app.id}`, app]))
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name) || a.manager.localeCompare(b.manager))
+  return uniqueApps(apps).sort((a, b) => a.name.localeCompare(b.name) || a.manager.localeCompare(b.manager))
 }
 
 export function appLabel(app: App): string {
@@ -226,6 +243,8 @@ export function installCommand(app: App): { command: string; args: string[] } {
   if (app.manager === 'zypper') return { command: 'sudo', args: ['zypper', 'install', '-y', app.id] }
   if (app.manager === 'dnf') return { command: 'sudo', args: ['dnf', 'install', app.id] }
   if (app.manager === 'pacman') return { command: 'sudo', args: ['pacman', '-S', app.id] }
+  // paru escalates to sudo itself and may build the AUR package; do not wrap it in sudo.
+  if (app.manager === 'paru') return { command: 'paru', args: ['-S', app.id] }
   return { command: 'sudo', args: ['apt-get', 'install', app.id] }
 }
 
@@ -242,5 +261,6 @@ export function uninstallCommand(app: App): { command: string; args: string[] } 
   if (app.manager === 'zypper') return { command: 'sudo', args: ['zypper', 'remove', '-y', app.id] }
   if (app.manager === 'dnf') return { command: 'sudo', args: ['dnf', 'remove', app.id] }
   if (app.manager === 'pacman') return { command: 'sudo', args: ['pacman', '-R', app.id] }
+  if (app.manager === 'paru') return { command: 'paru', args: ['-R', app.id] }
   return { command: 'sudo', args: ['apt-get', 'remove', app.id] }
 }

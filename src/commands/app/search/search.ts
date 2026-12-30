@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 import { parseFlags } from '../../../core/args.js'
-import { installedApps, remoteApps, type App } from '../../../core/command/apps.js'
+import { appWithManager, installedApps, matchingApps, remoteApps, uniqueApps, type App } from '../../../core/command/apps.js'
 
 // @description Find installed apps or remote packages by part of their name
 
-export function matchingAppNames(apps: App[], name: string): string[] {
-  const query = name.toLowerCase()
-  return [...new Set(apps.filter(app => app.name.toLowerCase().includes(query)).map(app => app.name))]
-    .sort((a, b) => a.localeCompare(b))
+function matchingAppLabels(apps: App[], name: string): string[] {
+  return uniqueApps(matchingApps(apps, name))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.manager.localeCompare(b.manager))
+    .map(appWithManager)
 }
 
-export function matchingRemoteApps(apps: App[], name: string): string[] {
-  const query = name.toLowerCase()
-  return [...new Set(apps.filter(app => app.name.toLowerCase().includes(query)).map(app => `${app.name} [${app.manager}]`))]
-    .sort((a, b) => a.localeCompare(b))
-}
+// Both installed and remote listings always carry the repo manager.
+export const matchingInstalledApps = matchingAppLabels
+export const matchingRemoteApps = matchingAppLabels
 
 function main(): void {
   const args = process.argv.slice(2)
@@ -30,7 +28,7 @@ function main(): void {
   const remote = values['-remote'] === true
   const matches = remote
     ? matchingRemoteApps(remoteApps(process.platform, name), name)
-    : matchingAppNames(installedApps(process.platform), name)
+    : matchingInstalledApps(installedApps(process.platform), name)
   if (matches.length) console.log(matches.join('\n'))
   else console.log(remote ? `No remote packages found matching "${name}".` : `No installed apps found matching "${name}".`)
 }

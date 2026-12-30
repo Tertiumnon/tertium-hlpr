@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 import readline from 'node:readline'
-import { installedApps } from '../../../core/command/apps.js'
+import { appWithManager, installedApps, uniqueApps, type App } from '../../../core/command/apps.js'
 
-// @description List installed app names, ten at a time
+// @description List installed app names, ten at a time, each with its repo manager
+
+export function installedAppLabels(apps: App[]): string[] {
+  return uniqueApps(apps)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.manager.localeCompare(b.manager))
+    .map(appWithManager)
+}
 
 export function pageNames(names: string[], page: number): string[] {
   return names.slice(page * 10, page * 10 + 10)
@@ -16,7 +22,7 @@ async function main(): Promise<void> {
   }
   if (args.length) throw new Error('Usage: hlpr app list')
 
-  const names = [...new Set(installedApps(process.platform).map(app => app.name))].sort((a, b) => a.localeCompare(b))
+  const names = installedAppLabels(installedApps(process.platform))
   if (!names.length) { console.log('No installed apps found.'); return }
   const pageCount = Math.ceil(names.length / 10)
   const interactive = process.stdin.isTTY && process.stdout.isTTY

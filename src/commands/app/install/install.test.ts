@@ -14,6 +14,10 @@ test('parses remote results from each manager', () => {
     { manager: 'pacman', name: 'firefox', id: 'firefox' },
     { manager: 'pacman', name: 'curl', id: 'curl' },
   ])
+  // paru -Ss lists repository packages too; only AUR (aur/) results are kept for paru.
+  expect(parseRemoteSearch('paru', 'extra/rustdesk 1.5.5-2\n    Remote desktop\naur/rustdesk-bin 1.5.5-2 [+179 ~5.04]\n    Remote desktop software\n')).toEqual([
+    { manager: 'paru', name: 'rustdesk-bin', id: 'rustdesk-bin' },
+  ])
   expect(parseRemoteSearch('choco', 'Chocolatey v2.4.3\n3 validations performed.\n - A pending reboot\nfirefox|130.0\nfirefox-esr|115.0\n')).toEqual([
     { manager: 'choco', name: 'firefox', id: 'firefox' },
     { manager: 'choco', name: 'firefox-esr', id: 'firefox-esr' },
@@ -75,6 +79,9 @@ test('installs by selected manager and exact package ID', () => {
   expect(installCommand({ manager: 'brew-cask', name: 'firefox', id: 'firefox' })).toEqual({ command: 'brew', args: ['install', '--cask', 'firefox'] })
   expect(installCommand({ manager: 'apt', name: 'curl', id: 'curl' })).toEqual({ command: 'sudo', args: ['apt-get', 'install', 'curl'] })
   expect(installCommand({ manager: 'pacman', name: 'curl', id: 'curl' })).toEqual({ command: 'sudo', args: ['pacman', '-S', 'curl'] })
+  // paru escalates itself, so it is not wrapped in sudo.
+  expect(installCommand({ manager: 'paru', name: 'rustdesk-bin', id: 'rustdesk-bin' })).toEqual({ command: 'paru', args: ['-S', 'rustdesk-bin'] })
+  expect(uninstallCommand({ manager: 'paru', name: 'rustdesk-bin', id: 'rustdesk-bin' })).toEqual({ command: 'paru', args: ['-R', 'rustdesk-bin'] })
   expect(() => installCommand({ manager: 'apt', name: 'x', id: '--force' })).toThrow('Invalid apt package ID')
 })
 

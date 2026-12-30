@@ -1,16 +1,17 @@
 import { expect, test } from 'bun:test'
 import type { SpawnSyncReturns } from 'node:child_process'
-import { installedApps, parseRemoteSearch, remoteApps, remoteSearchQueries } from '../../../core/command/apps.js'
-import { matchingAppNames, matchingRemoteApps } from './search.js'
+import { installedApps, parsePackages, parseRemoteSearch, remoteApps, remoteSearchQueries } from '../../../core/command/apps.js'
+import { matchingInstalledApps, matchingRemoteApps } from './search.js'
 
-test('searches installed app names by case-insensitive substring and removes duplicates', () => {
+test('installed search always shows the repo manager and removes duplicates per manager and ID', () => {
   const apps = [
     { manager: 'winget', name: 'Visual Studio Code', id: 'Microsoft.VSCode' },
     { manager: 'choco', name: 'Visual Studio Code', id: 'vscode' },
     { manager: 'winget', name: 'Android Studio', id: 'Google.AndroidStudio' },
+    { manager: 'winget', name: 'Android Studio', id: 'Google.AndroidStudio' },
   ]
-  expect(matchingAppNames(apps, 'STUDIO')).toEqual(['Android Studio', 'Visual Studio Code'])
-  expect(matchingAppNames(apps, 'missing')).toEqual([])
+  expect(matchingInstalledApps(apps, 'STUDIO')).toEqual(['Android Studio [winget]', 'Visual Studio Code [choco]', 'Visual Studio Code [winget]'])
+  expect(matchingInstalledApps(apps, 'missing')).toEqual([])
 })
 
 test('formats remote matches with their manager and removes duplicates', () => {
@@ -112,6 +113,20 @@ test('installed Linux packages exclude residual dpkg entries and unusable DNF fr
     { manager: 'apt', name: 'curl', id: 'curl' },
     { manager: 'apt', name: 'libcurl4:amd64', id: 'libcurl4:amd64' },
   ])
+})
+
+test('parses paru installed AUR packages and keeps only AUR search results', () => {
+  expect(parsePackages('paru', 'rustdesk-bin\nzen-browser-bin\n')).toEqual([
+    { manager: 'paru', name: 'rustdesk-bin', id: 'rustdesk-bin' },
+    { manager: 'paru', name: 'zen-browser-bin', id: 'zen-browser-bin' },
+  ])
+  expect(remoteSearchQueries('linux', 'rustdesk').find(query => query.manager === 'paru')).toEqual({ manager: 'paru', command: 'paru', args: ['-Ss', 'rustdesk'] })
+  expect(parseRemoteSearch('paru', 'extra/rustdesk 1.5.5-2 [20.16 MiB 65.51 MiB]\n    Remote desktop application\naur/rustdesk-bin 1.5.5-2 [+179 ~5.04] [installed]\n    Yet another remote desktop software\n')).toEqual([
+    { manager: 'paru', name: 'rustdesk-bin', id: 'rustdesk-bin' },
+  ])
+  // Empty paru searches exit 1 with no output, like pacman, and keep other managers' results.
+  expect(remoteApps('linux', 'curl', command => command === 'paru' ? result('', 1) : missing())).toEqual([])
+  expect(() => remoteApps('linux', 'curl', command => command === 'paru' ? result('', 1, 'error: database unavailable') : missing())).toThrow('paru search failed: error: database unavailable')
 })
 
 test('parses simple name-line search output', () => {
