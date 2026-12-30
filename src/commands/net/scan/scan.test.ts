@@ -6,6 +6,9 @@ import { scanCommand } from './scan.js'
 
 const script = fileURLToPath(new URL('scan.ts', import.meta.url))
 
+// Some kernels lack sock_diag, so ss prints only a header and no sockets.
+const ssWorks = process.platform !== 'linux' || !spawnSync('ss', ['-tln'], { encoding: 'utf8' }).stderr.includes('sock_diag')
+
 describe('net scan', () => {
   test('selects numeric TCP/UDP socket listings with process information', () => {
     expect(scanCommand('win32')).toEqual({ command: 'netstat', args: ['-ano'] })
@@ -23,7 +26,7 @@ describe('net scan', () => {
     expect(invalid.stderr).toContain('Usage: hlpr net scan')
   })
 
-  test('finds a local listening port', async () => {
+  test.skipIf(!ssWorks)('finds a local listening port', async () => {
     const server = createServer()
     try {
       await new Promise<void>((resolve, reject) => {

@@ -34,7 +34,7 @@ test.skipIf(process.platform === 'win32')('writes one bun PATH block to .zshrc, 
     await writeFile(path.join(home, '.bun', 'bin', 'bun'), '#!/bin/sh\n')
     await chmod(path.join(home, '.bun', 'bin', 'bun'), 0o755)
     await writeFile(path.join(home, '.zshrc'), 'alias ll="ls -l"\n')
-    const env = { ...process.env, HOME: home, ZDOTDIR: '' }
+    const env = { ...process.env, HOME: home, BUN_INSTALL: '', ZDOTDIR: '' }
     for (let run = 0; run < 2; run++) {
       const result = spawnSync('bash', [script, '-bun'], { env, encoding: 'utf8' })
       expect(result.status).toBe(0)

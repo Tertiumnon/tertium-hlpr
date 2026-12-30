@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fitImage, parseResizeArgs, resizedPath, resizeAll, resizeFavicon, resizeImage } from './resize.js'
+
+// Linux execution needs ImageMagick; Windows/macOS use built-in tools.
+const hasImageMagick = process.platform !== 'linux' || (spawnSync('convert', ['--version']).status === 0 && spawnSync('identify', ['--version']).status === 0)
 
 // 1x1 transparent PNG
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
@@ -54,7 +58,7 @@ describe('parseResizeArgs', () => {
 })
 
 describe('resizeAll', () => {
-  test('creates a copy for each popular width below the image size and skips existing copies', () => {
+  test.skipIf(!hasImageMagick)('creates a copy for each popular width below the image size and skips existing copies', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const dot = path.join(tmp, 'dot.png')
@@ -73,7 +77,7 @@ describe('resizeAll', () => {
     }
   }, 30_000)
 
-  test('creates nothing when no popular width is smaller than the image', () => {
+  test.skipIf(!hasImageMagick)('creates nothing when no popular width is smaller than the image', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const src = path.join(tmp, 'dot.png')
@@ -86,7 +90,7 @@ describe('resizeAll', () => {
 })
 
 describe('resizeFavicon', () => {
-  test('writes favicon.ico that holds every favicon size below the image size', () => {
+  test.skipIf(!hasImageMagick)('writes favicon.ico that holds every favicon size below the image size', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const dot = path.join(tmp, 'dot.png')
@@ -103,7 +107,7 @@ describe('resizeFavicon', () => {
     }
   }, 60_000)
 
-  test('rejects an image too small for any favicon size', () => {
+  test.skipIf(!hasImageMagick)('rejects an image too small for any favicon size', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const src = path.join(tmp, 'dot.png')
@@ -116,7 +120,7 @@ describe('resizeFavicon', () => {
 })
 
 describe('fitImage', () => {
-  test('writes a copy named <name>--<width>x<height>px.<ext> at exactly that size with black bars', () => {
+  test.skipIf(!hasImageMagick)('writes a copy named <name>--<width>x<height>px.<ext> at exactly that size with black bars', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const src = path.join(tmp, 'icon.png')
@@ -141,7 +145,7 @@ describe('resizedPath', () => {
 })
 
 describe('resizeImage', () => {
-  test('writes a copy named <name>--<size>px.<ext> at the requested size', () => {
+  test.skipIf(!hasImageMagick)('writes a copy named <name>--<size>px.<ext> at the requested size', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-resize-'))
     try {
       const src = path.join(tmp, 'icon.png')

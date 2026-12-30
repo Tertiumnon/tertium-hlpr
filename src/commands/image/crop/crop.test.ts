@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cropImage, parseCropArgs } from './crop.js'
+
+// Linux execution needs ImageMagick; Windows/macOS use built-in tools.
+const hasImageMagick = process.platform !== 'linux' || (spawnSync('convert', ['--version']).status === 0 && spawnSync('identify', ['--version']).status === 0)
 
 // 1x1 transparent PNG
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
@@ -23,7 +27,7 @@ describe('parseCropArgs', () => {
 })
 
 describe('cropImage', () => {
-  test('writes <name>--<width>x<height>px-crop.<ext> at exactly that size and refuses to overwrite it', () => {
+  test.skipIf(!hasImageMagick)('writes <name>--<width>x<height>px-crop.<ext> at exactly that size and refuses to overwrite it', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hlpr-crop-'))
     try {
       const src = path.join(tmp, 'icon.png')
