@@ -73,7 +73,7 @@ hlpr file rename --dir=./src --style=kebab -recursive -directories -files -dry
 | [app search](src/commands/app/search/search.md) (`find`) | Find installed apps or remote packages by name |
 | [app install](src/commands/app/install/install.md) | Find and install an app with a supported package manager |
 | [app remove](src/commands/app/remove/remove.md) (`delete`, `uninstall`) | Find and uninstall an app |
-| [tool install](src/commands/tool/install/install.md) | Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, or another supported tool |
+| [tool install](src/commands/tool/install/install.md) | Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, Pi (Pi-Bolt on Windows), or another supported tool |
 | [runtime install](src/commands/runtime/install/install.md) | Install Node.js, Python, Bun, Rust, or Go |
 | [ssh mkcon](src/commands/ssh/mkcon/mkcon.md) | Create a key, authorize it on a host, and save the connection |
 | [ssh mkkey](src/commands/ssh/mkkey/mkkey.md) | Create an Ed25519 or RSA key pair and save the connection locally |

@@ -6,7 +6,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { parseFlags } from '../../../core/args.js'
 
-// @description Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, or another supported tool
+// @description Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, Pi, or another supported tool
 
 const tools = {
   'oh-my-posh': {
@@ -31,17 +31,19 @@ const npmTools = {
 
 type PromptTool = keyof typeof tools
 type NpmTool = keyof typeof npmTools
-type Tool = PromptTool | NpmTool | 'psreadline' | 'pstop' | 'docker' | 'oh-my-zsh' | 'htop' | 'fastfetch'
+type Tool = PromptTool | NpmTool | 'psreadline' | 'pstop' | 'docker' | 'oh-my-zsh' | 'htop' | 'fastfetch' | 'pi'
 type Platform = 'win32' | 'darwin' | 'linux'
 type PackageManager = 'winget' | 'choco' | 'scoop' | 'brew' | 'apt-get' | 'dnf' | 'pacman'
 
 export interface InstallCommand {
   command: string
   args: string[]
+  env?: Record<string, string>
 }
 
 export function parseTool(value?: string): Tool | undefined {
   const normalized = value?.toLowerCase()
+  if (normalized === 'pi' || normalized === 'pi-bolt') return 'pi'
   return normalized === 'psreadline' || normalized === 'pstop' || normalized === 'docker' || normalized === 'oh-my-zsh' || normalized === 'htop' || normalized === 'fastfetch' || (normalized && Object.keys(tools).includes(normalized)) || (normalized && isNpmTool(normalized)) ? normalized as Tool : undefined
 }
 
@@ -58,6 +60,22 @@ function npmInstallCommand(pkg: string, platform: string): InstallCommand {
   return platform === 'win32'
     ? { command: 'cmd.exe', args: ['/d', '/c', 'npm.cmd', 'install', '--global', pkg] }
     : { command: 'npm', args: ['install', '--global', pkg] }
+}
+
+// Windows installs Pi-Bolt (Pi compiled to a native executable) through its signed official
+// installer instead of Pi itself; other platforms install Pi from npm. PIBOLT_YES keeps the
+// installer non-interactive and PIBOLT_EXTENSIONS=no skips its optional extensions.
+export function piInstallCommand(platform: string, powershell = 'powershell.exe'): InstallCommand {
+  if (platform === 'win32') return {
+    command: powershell,
+    args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://pi-bolt.opensec.in/install.ps1 | iex'],
+    env: { PIBOLT_YES: '1', PIBOLT_EXTENSIONS: 'no' },
+  }
+  return npmInstallCommand('@earendil-works/pi-coding-agent', platform)
+}
+
+export function powershellExecutable(): string {
+  return process.env.PSModulePath?.split(path.delimiter).some((item) => /[\\/]PowerShell[\\/]Modules$/i.test(item)) ? 'pwsh' : 'powershell.exe'
 }
 
 export function dockerInstallCommand(manager: PackageManager): InstallCommand {
@@ -93,8 +111,8 @@ function availableManager(tool: 'htop' | 'fastfetch' | 'docker', platform: Platf
 }
 
 function run(commands: InstallCommand[]): void {
-  for (const { command, args } of commands) {
-    const result = spawnSync(command, args, { stdio: 'inherit' })
+  for (const { command, args, env } of commands) {
+    const result = spawnSync(command, args, { stdio: 'inherit', ...(env ? { env: { ...process.env, ...env } } : {}) })
     if (result.status !== 0) throw new Error(result.error?.message || `${command} failed with exit code ${result.status}`)
   }
 }
@@ -136,6 +154,7 @@ const toolPlatforms: Array<[Tool, string, Platform[]]> = [
   ['claude-cli', 'Windows/macOS/Linux · Node.js/npm', allPlatforms],
   ['codex-cli', 'Windows/macOS/Linux · Node.js/npm', allPlatforms],
   ['copilot-cli', 'Windows/macOS/Linux · Node.js/npm', allPlatforms],
+  ['pi', 'Windows · PowerShell (Pi-Bolt), macOS/Linux · Node.js/npm', allPlatforms],
 ]
 
 // Only tools that install on this platform, so the menu never offers a dead end.
@@ -199,7 +218,7 @@ async function selectTool(value?: string): Promise<Tool | undefined> {
 async function main(): Promise<void> {
   if (process.argv.slice(2).some(arg => arg === '--help' || arg === '-h')) {
     console.log('Usage: hlpr tool install [--name=<name>]')
-    console.log('Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, or another supported tool. Run without a name to choose from a keyboard menu.')
+    console.log('Install Docker, htop, fastfetch, Starship, Claude CLI, Codex CLI, Copilot CLI, Pi, or another supported tool. Run without a name to choose from a keyboard menu.')
     return
   }
   const tool = await selectTool(toolArgs(process.argv.slice(2)))
@@ -218,6 +237,14 @@ async function main(): Promise<void> {
     if (platform !== 'win32' && platform !== 'darwin' && platform !== 'linux') throw new Error(`${tool} installation is not supported on ${platform}`)
     run([utilityInstallCommand(tool, availableManager(tool, platform))])
     console.log(`Installed ${tool}.`)
+    return
+  }
+
+  if (tool === 'pi') {
+    const platform = process.platform
+    if (platform !== 'win32' && platform !== 'darwin' && platform !== 'linux') throw new Error(`pi installation is not supported on ${platform}`)
+    run([piInstallCommand(platform, powershellExecutable())])
+    console.log(platform === 'win32' ? 'Installed Pi-Bolt. Run: pi-bolt' : 'Installed pi. Run: pi')
     return
   }
 
@@ -242,8 +269,7 @@ async function main(): Promise<void> {
   }
 
   if (process.platform !== 'win32') throw new Error(`${tool} installation is supported on Windows only`)
-  const usesPowerShellCore = process.env.PSModulePath?.split(path.delimiter).some((item) => /[\\/]PowerShell[\\/]Modules$/i.test(item))
-  const powershell = usesPowerShellCore ? 'pwsh' : 'powershell.exe'
+  const powershell = powershellExecutable()
 
   if (tool === 'psreadline') {
     const install = spawnSync(powershell, ['-NoProfile', '-Command', 'Install-Module -Name PSReadLine -AllowClobber -Force -Scope CurrentUser'], { stdio: 'inherit' })

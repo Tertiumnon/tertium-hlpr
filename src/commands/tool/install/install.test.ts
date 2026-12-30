@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { dockerInstallCommand, menuFor, moveSelection, parseTool, selectsTool, toolArgs, updateProfile, updatePsReadLineProfile, utilityInstallCommand } from './install.js'
+import { dockerInstallCommand, menuFor, moveSelection, parseTool, piInstallCommand, selectsTool, toolArgs, updateProfile, updatePsReadLineProfile, utilityInstallCommand } from './install.js'
 
 describe('install', () => {
   test('recognizes an existing oh-my-zsh installation without running the installer', () => {
@@ -28,9 +28,9 @@ describe('install', () => {
 
   test('menu lists only tools that install on the platform', () => {
     const names = (platform: string) => menuFor(platform).map(([tool]) => tool)
-    expect(names('win32')).toEqual(['oh-my-posh', 'starship', 'psreadline', 'pstop', 'docker', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli'])
-    expect(names('darwin')).toEqual(['docker', 'oh-my-zsh', 'htop', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli'])
-    expect(names('linux')).toEqual(['docker', 'oh-my-zsh', 'htop', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli'])
+    expect(names('win32')).toEqual(['oh-my-posh', 'starship', 'psreadline', 'pstop', 'docker', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli', 'pi'])
+    expect(names('darwin')).toEqual(['docker', 'oh-my-zsh', 'htop', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli', 'pi'])
+    expect(names('linux')).toEqual(['docker', 'oh-my-zsh', 'htop', 'fastfetch', 'tldr', 'claude-cli', 'codex-cli', 'copilot-cli', 'pi'])
   })
 
   test('accepts --name and rejects invalid arguments', () => {
@@ -75,6 +75,8 @@ describe('install', () => {
     expect(parseTool('constructor')).toBeUndefined()
     expect(parseTool('HTOP')).toBe('htop')
     expect(parseTool('Fastfetch')).toBe('fastfetch')
+    expect(parseTool('pi')).toBe('pi')
+    expect(parseTool('Pi-Bolt')).toBe('pi')
   })
 
   test('installs htop and fastfetch with the selected native package manager', () => {
@@ -85,6 +87,17 @@ describe('install', () => {
     expect(utilityInstallCommand('fastfetch', 'dnf')).toEqual({ command: 'sudo', args: ['dnf', 'install', 'fastfetch'] })
     expect(utilityInstallCommand('htop', 'pacman')).toEqual({ command: 'sudo', args: ['pacman', '-S', 'htop'] })
     expect(() => utilityInstallCommand('htop', 'winget')).toThrow('macOS and Linux')
+  })
+
+  test('installs Pi-Bolt on Windows and Pi from npm elsewhere', () => {
+    expect(piInstallCommand('win32')).toEqual({
+      command: 'powershell.exe',
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://pi-bolt.opensec.in/install.ps1 | iex'],
+      env: { PIBOLT_YES: '1', PIBOLT_EXTENSIONS: 'no' },
+    })
+    expect(piInstallCommand('win32', 'pwsh').command).toBe('pwsh')
+    expect(piInstallCommand('darwin')).toEqual({ command: 'npm', args: ['install', '--global', '@earendil-works/pi-coding-agent'] })
+    expect(piInstallCommand('linux')).toEqual({ command: 'npm', args: ['install', '--global', '@earendil-works/pi-coding-agent'] })
   })
 
   test('installs Docker Desktop or the Linux engine package', () => {
